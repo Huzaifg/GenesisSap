@@ -244,6 +244,7 @@ def init(
             fast_math=not debug,
             default_ip=ti_int,
             default_fp=ti_float,
+            kernel_profiler=True,
             **taichi_kwargs,
         )
 

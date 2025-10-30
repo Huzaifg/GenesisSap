@@ -1,6 +1,7 @@
 import numpy as np
 import argparse
 import genesis as gs
+import gstaichi as ti
 
 
 def main():
@@ -96,6 +97,8 @@ def main():
         franka.control_dofs_position(qpos[:-2], motors_dof)
         franka.control_dofs_force(np.array([-force, -force]), fingers_dof)
         scene.step()
+    ti.profiler.print_kernel_profiler_info()
+    ti.profiler.clear_kernel_profiler_info()
 
 
 if __name__ == "__main__":

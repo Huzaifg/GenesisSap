@@ -588,7 +588,7 @@ class SAPCoupler(RBC):
         if ti.static(self._rigid_compliant):
             self.rigid_update_volume_verts_pressure_gradient()
 
-    @ti.kernel
+    # @ti.kernel
     def update_contact(self, i_step: ti.i32) -> tuple[bool, bool]:
         has_contact = False
         overflow = False
@@ -1980,7 +1980,7 @@ class BaseContactHandler(RBC):
             dvc=gs.ti_vec3,  # velocity change at contact point, for exact line search
         )
 
-    @ti.func
+    @ti.kernel
     def compute_jacobian(self):
         pass
 
@@ -2134,7 +2134,7 @@ class RigidContactHandler(BaseContactHandler):
 
     # FIXME This function is similar to the one in constraint_solver_decomp.py:add_collision_constraints.
     # Consider refactoring, using better naming, and removing while.
-    @ti.func
+    @ti.kernel
     def compute_jacobian(self):
         self.Jt.fill(0.0)
         for i_p in range(self.n_contact_pairs[None]):
@@ -2229,7 +2229,7 @@ class RigidRigidContactHandler(RigidContactHandler):
     ) -> None:
         super().__init__(simulator)
 
-    @ti.func
+    @ti.kernel
     def compute_jacobian(self):
         self.Jt.fill(0.0)
         pairs = ti.static(self.contact_pairs)
@@ -2246,7 +2246,7 @@ class RigidRigidContactHandler(RigidContactHandler):
                     cdof_vel = self.rigid_solver.dofs_state.cdof_vel[i_d, i_b]
 
                     t_quat = gu.ti_identity_quat()
-                    t_pos = pairs[i_p].contact_pos - self.rigid_solver.links_state.COM[link, i_b]
+                    t_pos = pairs[i_p].contact_pos - self.rigid_solver.links_state.root_COM[link, i_b]
                     _, vel = gu.ti_transform_motion_by_trans_quat(cdof_ang, cdof_vel, t_pos, t_quat)
 
                     diff = vel
@@ -2264,7 +2264,7 @@ class RigidRigidContactHandler(RigidContactHandler):
                     cdof_vel = self.rigid_solver.dofs_state.cdof_vel[i_d, i_b]
 
                     t_quat = gu.ti_identity_quat()
-                    t_pos = pairs[i_p].contact_pos - self.rigid_solver.links_state.COM[link, i_b]
+                    t_pos = pairs[i_p].contact_pos - self.rigid_solver.links_state.root_COM[link, i_b]
                     _, vel = gu.ti_transform_motion_by_trans_quat(cdof_ang, cdof_vel, t_pos, t_quat)
 
                     diff = vel
@@ -2445,8 +2445,11 @@ class FEMFloorTetContactHandler(FEMContactHandler):
         self.max_contact_pairs = self.fem_solver.n_surface_elements * self.fem_solver._B
         self.contact_pairs = self.contact_pair_type.field(shape=(self.max_contact_pairs,))
 
-    @ti.func
     def detection(self, f: ti.i32):
+        overflow = self.detection_kernel(f)
+        return overflow
+    @ti.kernel
+    def detection_kernel(self, f: ti.i32) -> ti.i32:
         overflow = False
         # Compute contact pairs
         self.n_contact_candidates[None] = 0
@@ -2632,8 +2635,8 @@ class FEMSelfTetContactHandler(FEMContactHandler):
         self.max_contact_pairs = self.fem_solver.n_surface_elements * self.fem_solver._B
         self.contact_pairs = self.contact_pair_type.field(shape=(self.max_contact_pairs,))
 
-    @ti.func
-    def compute_candidates(self, f: ti.i32):
+    @ti.kernel
+    def compute_candidates(self, f: ti.i32) -> ti.i32:
         overflow = False
         self.n_contact_candidates[None] = 0
         result_count = ti.min(
@@ -2706,8 +2709,8 @@ class FEMSelfTetContactHandler(FEMContactHandler):
                 overflow = True
         return overflow
 
-    @ti.func
-    def compute_pairs(self, i_step: ti.i32):
+    @ti.kernel
+    def compute_pairs(self, i_step: ti.i32) -> ti.i32:
         """
         Computes the FEM self contact pairs and their properties.
         Intersection code reference:
@@ -2840,8 +2843,8 @@ class FEMSelfTetContactHandler(FEMContactHandler):
                 overflow = True
         return overflow
 
-    @ti.func
-    def detection(self, f: ti.i32):
+    # @ti.kernel
+    def detection(self, f: ti.i32) -> ti.i32:
         overflow = False
         overflow |= self.coupler.fem_surface_tet_bvh.query(self.coupler.fem_surface_tet_aabb.aabbs)
         overflow |= self.compute_candidates(f)
@@ -2968,8 +2971,11 @@ class FEMFloorVertContactHandler(FEMContactHandler):
         self.max_contact_pairs = self.fem_solver.n_surface_elements * self.fem_solver._B
         self.contact_pairs = self.contact_pair_type.field(shape=(self.max_contact_pairs,))
 
-    @ti.func
     def detection(self, f: ti.i32):
+        overflow = self.detection_kernel(f)
+        return overflow
+    @ti.kernel
+    def detection_kernel(self, f: ti.i32) -> ti.i32:
         overflow = False
         sap_info = ti.static(self.contact_pairs.sap_info)
         # Compute contact pairs
@@ -3054,8 +3060,11 @@ class RigidFloorVertContactHandler(RigidContactHandler):
         self.M_inv_Jt = ti.field(gs.ti_vec3, shape=(self.max_contact_pairs, self.rigid_solver.n_dofs))
         self.W = ti.field(gs.ti_mat3, shape=(self.max_contact_pairs,))
 
-    @ti.func
     def detection(self, f: ti.i32):
+        overflow = self.detection_kernel(f)
+        return overflow
+    @ti.kernel
+    def detection_kernel(self, f: ti.i32) -> ti.i32:
         overflow = False
         sap_info = ti.static(self.contact_pairs.sap_info)
         C = ti.static(1.0e6)
@@ -3118,8 +3127,11 @@ class RigidFloorTetContactHandler(RigidContactHandler):
         self.M_inv_Jt = ti.field(gs.ti_vec3, shape=(self.max_contact_pairs, self.rigid_solver.n_dofs))
         self.W = ti.field(gs.ti_mat3, shape=(self.max_contact_pairs,))
 
-    @ti.func
     def detection(self, f: ti.i32):
+        overflow = self.detection_kernel(f)
+        return overflow
+    @ti.kernel
+    def detection_kernel(self, f: ti.i32) -> ti.i32:
         overflow = False
         candidates = ti.static(self.contact_candidates)
         # Compute contact pairs
@@ -3273,8 +3285,8 @@ class RigidFemTriTetContactHandler(RigidFEMContactHandler):
         self.M_inv_Jt = ti.field(gs.ti_vec3, shape=(self.max_contact_pairs, self.rigid_solver.n_dofs))
         self.W = ti.field(gs.ti_mat3, shape=(self.max_contact_pairs,))
 
-    @ti.func
-    def compute_candidates(self, f: ti.i32):
+    @ti.kernel
+    def compute_candidates(self, f: ti.i32) -> ti.i32:
         self.n_contact_candidates[None] = 0
         overflow = False
         result_count = ti.min(
@@ -3325,8 +3337,8 @@ class RigidFemTriTetContactHandler(RigidFEMContactHandler):
                 overflow = True
         return overflow
 
-    @ti.func
-    def compute_pairs(self, f: ti.i32):
+    @ti.kernel
+    def compute_pairs(self, f: ti.i32) -> ti.i32:
         """
         Computes the tet triangle intersection pair and their properties.
 
@@ -3439,8 +3451,8 @@ class RigidFemTriTetContactHandler(RigidFEMContactHandler):
 
         return overflow
 
-    @ti.func
-    def detection(self, f: ti.i32):
+    # @ti.kernel
+    def detection(self, f: ti.i32) -> ti.i32:
         overflow = False
         overflow |= self.coupler.rigid_tri_bvh.query(self.coupler.fem_surface_tet_aabb.aabbs)
         overflow |= self.compute_candidates(f)
@@ -3578,8 +3590,8 @@ class RigidRigidTetContactHandler(RigidRigidContactHandler):
         self.M_inv_Jt = ti.field(gs.ti_vec3, shape=(self.max_contact_pairs, self.rigid_solver.n_dofs))
         self.W = ti.field(gs.ti_mat3, shape=(self.max_contact_pairs,))
 
-    @ti.func
-    def compute_candidates(self, f: ti.i32):
+    @ti.kernel
+    def compute_candidates(self, f: ti.i32) -> ti.i32:
         overflow = False
         candidates = ti.static(self.contact_candidates)
         self.n_contact_candidates[None] = 0
@@ -3651,8 +3663,8 @@ class RigidRigidTetContactHandler(RigidRigidContactHandler):
                 overflow = True
         return overflow
 
-    @ti.func
-    def compute_pairs(self, i_step: ti.i32):
+    @ti.kernel
+    def compute_pairs(self, i_step: ti.i32) -> ti.i32:
         """
         Computes the FEM self contact pairs and their properties.
         Intersection code reference:
@@ -3799,8 +3811,8 @@ class RigidRigidTetContactHandler(RigidRigidContactHandler):
                 overflow = True
         return overflow
 
-    @ti.func
-    def detection(self, f: ti.i32):
+    # @ti.kernel
+    def detection(self, f: ti.i32) -> ti.i32:
         overflow = False
         overflow |= self.coupler.rigid_tet_bvh.query(self.coupler.rigid_tet_aabb.aabbs)
         overflow |= self.compute_candidates(f)

@@ -105,7 +105,7 @@ class Timer:
         self.just_reset = False
 
     def stamp(self, msg="", _ratio=1.0):
-        return
+        # return
         if self.skip:
             return
 

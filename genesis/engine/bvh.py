@@ -450,8 +450,8 @@ class LBVH(RBC):
 
         return is_done
 
-    @ti.func
-    def query(self, aabbs: ti.template()):
+    @ti.kernel
+    def query(self, aabbs: ti.template()) -> ti.i32:
         """
         Query the BVH for intersections with the given AABBs.
 
